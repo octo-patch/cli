@@ -21,6 +21,11 @@ describe('command aliases', () => {
     expect(generate.command).toBe(synthesize.command);
   });
 
+  it('resolves voice clone and design commands', () => {
+    expect(registry.resolve(['speech', 'clone']).command.name).toBe('speech clone');
+    expect(registry.resolve(['speech', 'design']).command.name).toBe('speech design');
+  });
+
   it('resolves file storage commands', () => {
     expect(registry.resolve(['file', 'upload']).command.name).toBe('file upload');
     expect(registry.resolve(['file', 'list']).command.name).toBe('file list');

@@ -31,6 +31,21 @@ export interface SpeechSynthesizeFlags {
   soundEffect?: string;
 }
 
+export interface SpeechCloneFlags {
+  audio?: string;
+  voiceId?: string;
+  model?: string;
+  promptAudio?: string;
+  promptText?: string;
+  previewText?: string;
+}
+
+export interface SpeechDesignFlags {
+  prompt?: string;
+  voiceId?: string;
+  previewText?: string;
+}
+
 export interface ImageGenerateFlags {
   prompt?: string;
   aspectRatio?: string;

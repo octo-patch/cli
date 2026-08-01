@@ -1,13 +1,43 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { Client } from "../client";
-import { speechEndpoint, voicesEndpoint } from "../../client/endpoints";
-import { SpeechRequest, SpeechResponse, VoiceListResponse } from "../../types/api";
+import {
+  speechEndpoint,
+  voiceCloneEndpoint,
+  voiceDesignEndpoint,
+  voicesEndpoint,
+} from "../../client/endpoints";
+import {
+  SpeechRequest,
+  SpeechResponse,
+  VoiceCloneRequest,
+  VoiceCloneResponse,
+  VoiceDesignRequest,
+  VoiceDesignResponse,
+  VoiceListResponse,
+} from "../../types/api";
+import type { VoiceCloneModel } from "../../types/api";
 import { filterByLanguage } from "../../commands/speech/voices";
 import { SDKError } from "../../errors/base";
 import { ExitCode } from "../../errors/codes";
 import { toMerged } from "es-toolkit/object";
 import { ModelPartial } from "../types";
+import {
+  DEFAULT_VOICE_CLONE_MODEL,
+  isVoiceCloneModel,
+  resolveVoiceAudioPath,
+  uploadVoiceAudio,
+  VOICE_CLONE_MODELS,
+} from "../../utils/voice-clone";
+
+export interface VoiceCloneInput {
+  audioPath: string;
+  voiceId: string;
+  model?: VoiceCloneModel;
+  promptAudioPath?: string;
+  promptText?: string;
+  previewText?: string;
+}
 
 function hexToBuffer(hex: string): Buffer {
   if (!/^[0-9a-fA-F]*$/.test(hex)) {
@@ -71,6 +101,80 @@ export class SpeechSDK extends Client {
       return filtered;
     }
     return voices;
+  }
+
+  async clone(request: VoiceCloneInput): Promise<VoiceCloneResponse> {
+    if (!request.audioPath) {
+      throw new SDKError('audioPath is required', ExitCode.USAGE);
+    }
+    if (!request.voiceId) {
+      throw new SDKError('voiceId is required', ExitCode.USAGE);
+    }
+
+    const model = request.model ?? DEFAULT_VOICE_CLONE_MODEL;
+    if (!isVoiceCloneModel(model)) {
+      throw new SDKError(
+        `model must be one of: ${VOICE_CLONE_MODELS.join(', ')}`,
+        ExitCode.USAGE,
+      );
+    }
+    if (Boolean(request.promptAudioPath) !== Boolean(request.promptText)) {
+      throw new SDKError('promptAudioPath and promptText must be provided together', ExitCode.USAGE);
+    }
+
+    let audioPath: string;
+    let promptAudioPath: string | undefined;
+    try {
+      audioPath = resolveVoiceAudioPath(request.audioPath, 'audioPath');
+      promptAudioPath = request.promptAudioPath
+        ? resolveVoiceAudioPath(request.promptAudioPath, 'promptAudioPath')
+        : undefined;
+    } catch (error) {
+      throw new SDKError(error instanceof Error ? error.message : String(error), ExitCode.USAGE);
+    }
+
+    const fileId = await uploadVoiceAudio(this.config, audioPath, 'voice_clone');
+    const body: VoiceCloneRequest = {
+      file_id: fileId,
+      voice_id: request.voiceId,
+      model,
+    };
+
+    if (promptAudioPath && request.promptText) {
+      body.clone_prompt = {
+        prompt_audio: await uploadVoiceAudio(this.config, promptAudioPath, 'prompt_audio'),
+        prompt_text: request.promptText,
+      };
+    }
+    if (request.previewText) body.text = request.previewText;
+
+    const response = await this.requestJson<VoiceCloneResponse>({
+      url: voiceCloneEndpoint(this.config.baseUrl),
+      method: 'POST',
+      body,
+    });
+
+    return { ...response, voice_id: response.voice_id || request.voiceId };
+  }
+
+  async design(request: VoiceDesignRequest): Promise<VoiceDesignResponse> {
+    if (!request.prompt) {
+      throw new SDKError('prompt is required', ExitCode.USAGE);
+    }
+    if (!request.voice_id) {
+      throw new SDKError('voice_id is required', ExitCode.USAGE);
+    }
+
+    const response = await this.requestJson<VoiceDesignResponse>({
+      url: voiceDesignEndpoint(this.config.baseUrl),
+      method: 'POST',
+      body: request,
+    });
+
+    if (!response.voice_id) {
+      throw new SDKError('API response missing voice_id.', ExitCode.GENERAL);
+    }
+    return response;
   }
 
   /**

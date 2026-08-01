@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'bun:test';
 import { createMockServer, jsonResponse, type MockServer } from '../helpers/mock-server';
 import { MiniMaxSDK } from '../../src/sdk';
 import { SpeechSDK } from '../../src/sdk/speech';
-import { existsSync, unlinkSync, readFileSync } from 'node:fs';
+import { existsSync, unlinkSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { SpeechResponse } from '../../src/types/api';
@@ -67,6 +67,79 @@ describe('MiniMaxSDK.speech', () => {
 
     expect(voices).toHaveLength(1);
     expect(voices[0].voice_id).toBe('voice-1');
+  });
+
+  it('should upload source and prompt audio before cloning a voice', async () => {
+    const purposes: string[] = [];
+    let cloneBody: Record<string, unknown> = {};
+    server = createMockServer({
+      routes: {
+        '/v1/files/upload': async (req) => {
+          const form = await req.formData();
+          const purpose = String(form.get('purpose'));
+          purposes.push(purpose);
+          return jsonResponse({
+            file: { file_id: purpose === 'voice_clone' ? 'source-file' : 'prompt-file' },
+            base_resp: { status_code: 0, status_msg: 'success' },
+          });
+        },
+        '/v1/voice_clone': async (req) => {
+          cloneBody = await req.json() as Record<string, unknown>;
+          return jsonResponse({ base_resp: { status_code: 0, status_msg: 'success' } });
+        },
+      },
+    });
+
+    const tempDir = mkdtempSync(join(tmpdir(), 'speech-sdk-clone-'));
+    const audioPath = join(tempDir, 'sample.wav');
+    const promptAudioPath = join(tempDir, 'prompt.mp3');
+    writeFileSync(audioPath, 'audio');
+    writeFileSync(promptAudioPath, 'prompt');
+
+    try {
+      const sdk = new MiniMaxSDK({ apiKey: 'test-key', baseUrl: server.url });
+      const result = await sdk.speech.clone({
+        audioPath,
+        voiceId: 'sdk_clone_voice',
+        model: 'speech-02-hd',
+        promptAudioPath,
+        promptText: 'This is the prompt audio.',
+      });
+
+      expect(purposes).toEqual(['voice_clone', 'prompt_audio']);
+      expect(cloneBody).toEqual({
+        file_id: 'source-file',
+        voice_id: 'sdk_clone_voice',
+        model: 'speech-02-hd',
+        clone_prompt: {
+          prompt_audio: 'prompt-file',
+          prompt_text: 'This is the prompt audio.',
+        },
+      });
+      expect(result.voice_id).toBe('sdk_clone_voice');
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('should design a voice and return its voice ID', async () => {
+    server = createMockServer({
+      routes: {
+        '/v1/voice_design': () => jsonResponse({
+          voice_id: 'sdk_designed_voice',
+          trial_audio: 'abcdef',
+          base_resp: { status_code: 0, status_msg: 'success' },
+        }),
+      },
+    });
+
+    const sdk = new MiniMaxSDK({ apiKey: 'test-key', baseUrl: server.url });
+    const result = await sdk.speech.design({
+      prompt: 'Bright, energetic presenter',
+      voice_id: 'sdk_designed_voice',
+    });
+
+    expect(result.voice_id).toBe('sdk_designed_voice');
   });
 });
 

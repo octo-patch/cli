@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'bun:test';
-import { fileUploadEndpoint, quotaEndpoint } from '../../src/client/endpoints';
+import {
+  fileUploadEndpoint,
+  quotaEndpoint,
+  voiceCloneEndpoint,
+  voiceDesignEndpoint,
+} from '../../src/client/endpoints';
 
 describe('quotaEndpoint', () => {
   it('uses token_plan/remains for global', () => {
@@ -18,5 +23,16 @@ describe('quotaEndpoint', () => {
 describe('fileUploadEndpoint', () => {
   it('uses the documented file upload path', () => {
     expect(fileUploadEndpoint('https://api.minimax.io')).toBe('https://api.minimax.io/v1/files/upload');
+  });
+});
+
+describe('voice endpoints', () => {
+  it('uses the regional base URL for clone and design operations', () => {
+    expect(voiceCloneEndpoint('https://api.minimax.io')).toBe(
+      'https://api.minimax.io/v1/voice_clone',
+    );
+    expect(voiceDesignEndpoint('https://api.minimaxi.com')).toBe(
+      'https://api.minimaxi.com/v1/voice_design',
+    );
   });
 });

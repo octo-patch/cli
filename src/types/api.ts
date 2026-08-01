@@ -142,6 +142,43 @@ export interface VoiceListResponse {
   base_resp: BaseResp;
 }
 
+// ---- Voice Clone / Design ----
+
+export type VoiceCloneModel =
+  | 'speech-2.8-hd'
+  | 'speech-2.6-hd'
+  | 'speech-02-hd'
+  | 'speech-01-hd';
+
+export interface VoiceCloneRequest {
+  file_id: string | number;
+  voice_id: string;
+  model: VoiceCloneModel;
+  clone_prompt?: {
+    prompt_audio: string | number;
+    prompt_text: string;
+  };
+  text?: string;
+}
+
+export interface VoiceCloneResponse {
+  voice_id: string;
+  demo_audio?: string;
+  base_resp: BaseResp;
+}
+
+export interface VoiceDesignRequest {
+  prompt: string;
+  voice_id: string;
+  preview_text?: string;
+}
+
+export interface VoiceDesignResponse {
+  voice_id: string;
+  trial_audio?: string;
+  base_resp: BaseResp;
+}
+
 // ---- Image ----
 
 export interface ImageRequest {
@@ -289,7 +326,7 @@ export interface QuotaModelRemain {
 export interface FileUploadResponse {
   base_resp: BaseResp;
   file: {
-    file_id: string;
+    file_id: string | number;
     bytes: number;
     created_at: number;
     filename: string;
